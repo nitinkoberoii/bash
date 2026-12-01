@@ -4,11 +4,11 @@
 
 **Architecture Version:** 2.1 (Node.js / Electron Stealth Desktop Architecture)
 
-**Last Updated:** 2026-11-23
+**Last Updated:** 2026-12-01
 
-**Current Phase:** Phase 2 (Dual-Channel Audio Capture & Signal Processing Pipeline) — Milestone 2.1 Complete
+**Current Phase:** Phase 2 (Dual-Channel Audio Capture & Signal Processing Pipeline) — Milestone 2.3 Complete (Pending Phase 2 Gate Verification & Learning Checkpoint)
 
-**Next Action:** Advance to **Phase 2 — Milestone 2.2 (Stereo Graph & Custom AudioWorkletProcessor: 16000Hz Int16 PCM, 100ms frames)**
+**Next Action:** Run **Phase 2 Ending Conditions** (live loopback/mic meter check, 5s `.wav` ear-channel playback, console telemetry) & **Phase 2 Learning Checkpoint**, then advance to **Phase 3 (Milestone 3.1: Node.js WebSocket Gateway Scaffold)**
 
 > **MANDATORY AI UPDATE PROTOCOL (DEFAULT BEHAVIOR)**
 >
@@ -122,9 +122,14 @@ Do **not** reverse these decisions unless explicitly instructed by the user:
 
   * **Completed Milestone 2.1 (System Loopback & Microphone Stream Acquisition):** Configured Electron Main process media handlers (`session.defaultSession.setDisplayMediaRequestHandler`) to programmatically grant system loopback audio (`audio: 'loopback'`) from the primary display and auto-approve media permissions (`media`, `display-capture`) without user picker modals. Implemented `apps/desktop/src/audio/capture.ts` (and re-export hub `index.ts`) acquiring the system loopback `MediaStream` (immediately stopping and removing dummy video tracks to eliminate GPU/rendering overhead) and candidate microphone `MediaStream` (with WebRTC DSP constraints: `echoCancellation`, `noiseSuppression`, `autoGainControl`). Implemented `acquireDualAudioStreams()` with parallel resolution, atomic track cleanup on partial rejection, and a unified `stopAll()` lifecycle teardown function. Verified with 7 passing unit tests (`capture.test.ts`), strict monorepo typecheck, format, and production builds.
 
+  * **Completed Milestone 2.2 (Stereo Graph & Custom AudioWorkletProcessor):** Built pure DSP codec and exact rational phase-accumulator resampler in `apps/desktop/src/audio/pcm-codec.ts` (`StereoPcmFrameBuilder`, `float32ToInt16`) converting arbitrary native sample rates (e.g. $48000\text{ Hz}$, $44100\text{ Hz}$) to interleaved $16000\text{ Hz}$ `Int16` stereo (`[L0, R0, L1, R1, ...]`) in exact $100\text{ ms}$ / $6400\text{-byte}$ chunks with RMS level telemetry. Implemented `BashPcmProcessor` in `apps/desktop/src/audio/pcm-worklet.ts` running on the dedicated `AudioWorkletGlobalScope` thread and transferring `ArrayBuffer` chunks zero-copy via `port.postMessage(..., [buffer])`. Implemented `createStereoPcmPipeline()` in `apps/desktop/src/audio/pipeline.ts` connecting `systemStream` (Ch 0) and `micStream` (Ch 1) through `ChannelMergerNode(2)` $\to$ `AudioWorkletNode` $\to$ zero-gain `GainNode` sink (`audioContext.destination`) with clean teardown and reset controls. Added strict ambient types (`audioworklet.d.ts`, `vite-env.d.ts`) and 7 unit tests in `pcm-codec.test.ts`.
+
+  * **Completed Milestone 2.3 (UI Milestone: Dual-Channel Audio Meters & Local 5s `.wav` Loopback Verifier):** Added `SET_OVERLAY_HEIGHT` typed IPC channel across `packages/shared`, `preload.ts`, and `main.ts` paired with a `ResizeObserver` in `OverlayHUD.tsx` so expanding/collapsing drawers dynamically resizes the transparent `BrowserWindow`. Implemented `apps/desktop/src/audio/wav-encoder.ts` (`encodeWavBytes`, `createWavBlob`) writing standard 44-byte RIFF/WAVE PCM16 stereo headers. Built `apps/desktop/src/hooks/useAudioPipeline.ts` managing dual-stream lifecycle, dBFS-scaled RMS meter levels, dev-mode 1s console throughput telemetry, and a 5-second (50-frame) `.wav` recorder with local playback and file download. Updated `StatusBar.tsx` with a collapsible Audio Diagnostics panel displaying independent GPU-composited (`scaleX`) **CH0 SYS** and **CH1 MIC** level meters and dev `.wav` test controls. Verified with 17 unit tests (`capture`, `pcm-codec`, `wav-encoder`), `tsc -b`, `eslint`, `prettier`, and Vite production bundle emitting `dist/assets/pcm-worklet-*.js`.
+
 * **What We Need to Do Right Now:**
 
-  * Advance to **Phase 2 — Milestone 2.2 (Stereo Graph & Custom AudioWorkletProcessor)**: route system audio to Channel 0 (Left) and mic to Channel 1 (Right) via `ChannelMergerNode(2)`, downsample to $16000\text{ Hz}$, convert `Float32` to interleaved $16\text{-bit}$ signed PCM (`Int16Array`), and buffer into $100\text{ ms}$ frames ($6.4\text{ KB}$ per frame).
+  * Verify **Phase 2 Ending Conditions** on Windows hardware (play YouTube/video for CH0 vs. speak into mic for CH1, listen to 5s `.wav` left/right channel separation, confirm $6400\text{ bytes}/100\text{ ms}$ console telemetry and $60\text{ fps}$ smoothness) and answer the **Phase 2 Learning Checkpoint**.
+  * Advance to **Phase 3 — Milestone 3.1 (Third-Party Packages & Node.js Gateway Scaffold)**.
 
 * **Active Blockers / Open Decisions:**
 
@@ -172,11 +177,11 @@ Do **not** reverse these decisions unless explicitly instructed by the user:
 
 * `[x]` **2.1** — System Audio Loopback (`setDisplayMediaRequestHandler`) & Microphone Acquisition
 
-* `[ ]` **2.2** — Stereo `ChannelMergerNode(2)` & `AudioWorkletProcessor` ($16000\text{ Hz}$ `Int16` PCM, $100\text{ ms}$ frames)
+* `[x]` **2.2** — Stereo `ChannelMergerNode(2)` & `AudioWorkletProcessor` ($16000\text{ Hz}$ `Int16` PCM, $100\text{ ms}$ frames)
 
-* `[ ]` **2.3** — **UI Milestone:** Dual-Channel Audio Meters & Local 5s `.wav` Loopback Verifier
+* `[x]` **2.3** — **UI Milestone:** Dual-Channel Audio Meters & Local 5s `.wav` Loopback Verifier
 
-* `[ ]` **Gate:** Phase 2 Ending Conditions & Learning Checkpoint Verified
+* `[~]` **Gate:** Phase 2 Ending Conditions & Learning Checkpoint Verified
 
 ### Phase 3: Backend WebSocket Gateway & Streaming Transcription (`Pending`)
 
@@ -245,7 +250,7 @@ Do **not** reverse these decisions unless explicitly instructed by the user:
   * `package.json` — Package configuration exporting ES modules and `.d.ts` types (with `zod`).
   * `tsconfig.json` — Project references composite TypeScript configuration (`composite: true`).
   * `src/ws-protocol.ts` — Discriminated unions, Zod schemas, and type guards for all Client and Server WebSocket control messages.
-  * `src/ipc-channels.ts` — Typed Electron IPC channel constants, invoke contracts, and listener contracts.
+  * `src/ipc-channels.ts` — Typed Electron IPC channel constants, invoke contracts (including `SET_OVERLAY_HEIGHT`), and listener contracts.
   * `src/models.ts` — Domain DTOs (`TranscriptUtterance`, `HintDTO`, `ProfileDTO`, `UserSettings`, `SessionDTO`).
   * `src/index.ts` — Central re-export hub for all contracts and core metadata.
 * `apps/server/` — Node.js backend workspace (`@bash/server`).
@@ -259,17 +264,26 @@ Do **not** reverse these decisions unless explicitly instructed by the user:
   * `vite.config.ts` — Vite build and dev configuration utilizing `@vitejs/plugin-react` and `vite-plugin-electron/simple`.
   * `tailwind.config.js` & `postcss.config.js` — Utility CSS configuration defining low-glare dark HUD color tokens and PostCSS plugins.
   * `electron/tray.ts` — Dedicated Windows System Tray controller with in-memory 16x16 icon, toggle visibility/interactive menus, and quit action.
-  * `electron/main.ts` — Main process entry point enforcing single-instance lock, top-center monitor positioning, `setContentProtection(true)`, `setIgnoreMouseEvents(true, { forward: true })`, programmatic loopback audio request handler (`session.setDisplayMediaRequestHandler`), media permission auto-approval, global shortcuts (`Ctrl+Shift+H/I/Space/X`), and system tray lifecycle.
-  * `electron/preload.ts` — Typed Preload script exposing `window.bashAPI` with `onInteractiveToggle`, `onManualTrigger`, `onClearContext`, and `setClickThrough` via `contextBridge`.
+  * `electron/main.ts` — Main process entry point enforcing single-instance lock, top-center monitor positioning, `setContentProtection(true)`, `setIgnoreMouseEvents(true, { forward: true })`, programmatic loopback audio request handler (`session.setDisplayMediaRequestHandler`), media permission auto-approval, dynamic `SET_OVERLAY_HEIGHT` resizing, global shortcuts (`Ctrl+Shift+H/I/Space/X`), and system tray lifecycle.
+  * `electron/preload.ts` — Typed Preload script exposing `window.bashAPI` with `onInteractiveToggle`, `onManualTrigger`, `onClearContext`, `setClickThrough`, and `setOverlayHeight` via `contextBridge`.
   * `src/main.tsx` — React 19 entry point mounting the root application into `#root`.
-  * `src/App.tsx` — Root component orchestrating hotkey event subscriptions and passing state to `OverlayHUD`.
+  * `src/App.tsx` — Root component orchestrating hotkey event subscriptions, audio pipeline hook (`useAudioPipeline`), and passing state to `OverlayHUD`.
   * `src/audio/capture.ts` — Dual-channel audio stream acquisition module acquiring Windows system audio loopback (`getDisplayMedia` with automatic dummy video track disposal) and candidate microphone (`getUserMedia` with WebRTC DSP constraints), with parallel resolution and atomic track cleanup on failure.
-  * `src/audio/index.ts` — Re-export barrel for desktop audio capture APIs and type contracts.
-  * `src/components/StatusBar.tsx` — Micro-status bar displaying live connection pulse, mode badges (`LOCKED` vs. `INTERACTIVE`), and stealth indicator with explicit `no-drag` styles.
-  * `src/components/OverlayHUD.tsx` — Floating frosted-glass HUD card with dynamic `-webkit-app-region: drag` header, hotkey toast notifications, and peripheral scan-optimized hint bullets.
+  * `src/audio/pcm-codec.ts` — Pure DSP codec (`StereoPcmFrameBuilder`, `float32ToInt16`) performing zero-drift rational downsampling ($48\text{ kHz}/44.1\text{ kHz} \to 16\text{ kHz}$), `Float32` to `Int16` conversion, stereo interleaving, RMS calculation, and exact $100\text{ ms}$ ($6400\text{-byte}$) chunking.
+  * `src/audio/pcm-worklet.ts` — Custom `AudioWorkletProcessor` (`bash-pcm-processor`) running on `AudioWorkletGlobalScope` and posting transferable `ArrayBuffer` frames via `port.postMessage`.
+  * `src/audio/pipeline.ts` — Web Audio graph orchestrator (`createStereoPcmPipeline`) routing Ch 0/Ch 1 through `ChannelMergerNode(2)` $\to$ `AudioWorkletNode` $\to$ zero-gain `GainNode` sink with clean teardown and reset.
+  * `src/audio/wav-encoder.ts` — Pure RIFF/WAVE encoder (`encodeWavBytes`, `createWavBlob`) prepending standard 44-byte stereo PCM16 headers.
+  * `src/audio/index.ts` — Re-export barrel for desktop audio capture, DSP codec, pipeline, and WAV encoding APIs.
+  * `src/hooks/useAudioPipeline.ts` — React lifecycle hook driving dual-channel capture, dBFS meter scaling, dev console throughput logging, and dev-only 5s `.wav` recording/playback.
+  * `src/components/StatusBar.tsx` — Micro-status bar displaying live connection pulse, collapsible dual-channel RMS meters (`CH0 SYS`, `CH1 MIC`), dev 5s `.wav` verifier controls, mode badges (`LOCKED` vs. `INTERACTIVE`), and stealth indicator with explicit `no-drag` styles.
+  * `src/components/OverlayHUD.tsx` — Floating frosted-glass HUD card with dynamic `-webkit-app-region: drag` header, `ResizeObserver` window auto-height sync, hotkey toast notifications, and peripheral scan-optimized hint bullets.
   * `src/index.css` & `index.html` — Transparent background styling and user-select suppression for seamless glass rendering.
+  * `src/types/audioworklet.d.ts` — Strict ambient TypeScript declarations for `AudioWorkletGlobalScope` (`AudioWorkletProcessor`, `registerProcessor`, `sampleRate`).
   * `src/types/electron.d.ts` — TypeScript ambient declaration attaching typed `bashAPI` to `window`.
+  * `src/types/vite-env.d.ts` — Vite client type reference enabling typed `?worker&url` imports.
   * `test/capture.test.ts` — Unit test suite verifying system audio loopback acquisition, video track disposal, WebRTC constraint delegation, parallel dual-stream acquisition, and `stopAll()` track termination.
+  * `test/pcm-codec.test.ts` — Unit test suite verifying `float32ToInt16` clamping, $48\text{ kHz}$ and fractional $44.1\text{ kHz}$ resampling with zero drift, strict stereo channel isolation, tone frequency preservation, and `6400`-byte frame boundaries.
+  * `test/wav-encoder.test.ts` — Unit test suite verifying 44-byte RIFF/WAVE header fields, 5-second (`320,044`-byte) buffer sizing, and payload byte order.
   * `tsconfig.json` — Composite TypeScript project references configuration with DOM and React JSX support.
 
 ### Documentation Artifacts
@@ -303,6 +317,8 @@ Do **not** reverse these decisions unless explicitly instructed by the user:
 | `2026-11-22` | `Phase 1 / 1.4` | Decomposed UI into `OverlayHUD.tsx` and `StatusBar.tsx`. Built scan-optimized technical hint layout with peripheral contrast hierarchy, dynamic `-webkit-app-region: drag` header, and transient toast feedback. | Verified clean: production build compiled, monorepo `pnpm format`, `pnpm lint`, and `pnpm typecheck` passed with 0 errors. Phase 1 ready for gate review. |
 | `2026-11-22` | `Phase 1 / UI Polish` | Updated HUD palette to transparent dark IDE theme matching user editor (`#181818` / RGB 24, 24, 24 with backdrop blur), removing all bluish slate tones in favor of neutral dark glass and crisp white accents. | Verified clean: production build compiled, monorepo `pnpm format`, `pnpm lint`, and `pnpm typecheck` passed with 0 errors. |
 | `2026-11-23` | `Phase 2 / 2.1` | Implemented dual-channel audio stream acquisition in `apps/desktop/src/audio/capture.ts` (system loopback via `getDisplayMedia` + mic via `getUserMedia`) and configured Electron Main `setDisplayMediaRequestHandler` for zero-prompt loopback capture. | Verified clean: 7 automated unit tests passed in `capture.test.ts` (code 0), production build compiled, monorepo `pnpm format`, `pnpm lint`, and `pnpm typecheck` passed with 0 errors. |
+| `2026-12-01` | `Phase 2 / 2.2` | Implemented stereo DSP codec (`pcm-codec.ts`), `BashPcmProcessor` (`pcm-worklet.ts`), and `createStereoPcmPipeline` (`pipeline.ts`) using `ChannelMergerNode(2)`, exact rational downsampling to $16000\text{ Hz}$, interleaved `Int16` $100\text{ ms}$ ($6400\text{-byte}$) frames, and zero-copy transferable `MessagePort` delivery. | Verified clean: 14 unit tests (`capture.test.ts` + `pcm-codec.test.ts`) passed, `pnpm typecheck`, `pnpm lint`, `pnpm format`, and `@bash/desktop` Vite production build passed with 0 errors. |
+| `2026-12-01` | `Phase 2 / 2.3` | Built collapsible dual-channel audio RMS meters (`CH0 SYS`, `CH1 MIC`) and dev-only 5s `.wav` loopback verifier (`wav-encoder.ts`, `useAudioPipeline.ts`, `StatusBar.tsx`) plus `SET_OVERLAY_HEIGHT` auto-sizing in `OverlayHUD.tsx` and `main.ts`. | Verified clean: 17 unit tests (`capture`, `pcm-codec`, `wav-encoder`) passed, `pnpm typecheck`, `pnpm lint`, `pnpm format`, and Vite production build (including `pcm-worklet` bundle) passed with 0 errors. |
 
 ## 8. Known Issues, Gotchas & Environment Notes
 
@@ -318,3 +334,6 @@ Do **not** reverse these decisions unless explicitly instructed by the user:
 * **`Promise.all` Partial Rejection Resource Leaks:** When acquiring dual streams concurrently, `[s1, s2] = await Promise.all([p1, p2])` immediately throws if `p2` rejects without assigning the resolved `s1` to any variable, leaking active tracks. Attaching `.then(stream => { s1 = stream; })` handlers before `Promise.all` guarantees acquired hardware tracks are always tracked and cleanly terminated if a companion stream fails.
 * **Node.js 22 `globalThis.navigator` Property Descriptor:** In Node.js 22+, `globalThis.navigator` is defined as a non-writable/getter property. Polyfilling or mocking `navigator` in unit tests requires `Object.defineProperty(globalThis, 'navigator', { value: ..., configurable: true, writable: true })`.
 * **PowerShell 5.1 Command Chaining:** PowerShell 5.1 does not support POSIX `&&` statement separators. Multi-step command pipelines should use `; if ($?) { ... }` or independent steps.
+* **AudioWorklet Module Isolation (`pcm-worklet.ts`):** Renderer code (`pipeline.ts`) must never import runtime values from `pcm-worklet.ts` (only its `?worker&url` asset path), because `pcm-worklet.ts` extends `AudioWorkletProcessor` and calls `registerProcessor()`, which only exist in `AudioWorkletGlobalScope`. Shared constants (`BASH_PCM_PROCESSOR_NAME`) and message types live in `pcm-codec.ts`.
+* **Rational Phase Accumulation vs. Float Resampling:** Fractional float phase accumulators drift by `1e-12` on $44100 \to 16000\text{ Hz}$ over 16,000 samples (missing the 10th frame per second). Using integer step/limit arithmetic (`step = targetSampleRate`, `limit = inputSampleRate`) guarantees zero drift over multi-hour sessions.
+* **CSP `media-src` for `.wav` Blob Playback:** `index.html` enforces `default-src 'self'`, which blocks `new Audio(blobUrl)` with `NotSupportedError: Failed to load because no supported source was found` unless `media-src 'self' blob:` is explicitly permitted.

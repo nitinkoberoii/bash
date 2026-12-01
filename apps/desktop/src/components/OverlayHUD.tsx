@@ -1,22 +1,51 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import { APP_METADATA } from '@bash/shared';
 import { StatusBar } from './StatusBar';
+import type { AudioPipelineHookResult } from '../hooks/useAudioPipeline';
 
 export interface OverlayHUDProps {
   apiReady: boolean;
   isInteractive: boolean;
   feedbackToast: string | null;
+  audio: AudioPipelineHookResult;
 }
 
 export const OverlayHUD: React.FC<OverlayHUDProps> = ({
   apiReady,
   isInteractive,
   feedbackToast,
+  audio,
 }) => {
+  const cardRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    const cardEl = cardRef.current;
+    if (!cardEl || typeof window === 'undefined' || !window.bashAPI?.setOverlayHeight) {
+      return;
+    }
+
+    const syncWindowHeight = (): void => {
+      // Card height + outer container p-2 (16px)
+      const desiredHeight = Math.ceil(cardEl.getBoundingClientRect().height) + 16;
+      void window.bashAPI.setOverlayHeight(desiredHeight);
+    };
+
+    syncWindowHeight();
+    const observer = new ResizeObserver(() => {
+      syncWindowHeight();
+    });
+    observer.observe(cardEl);
+
+    return () => {
+      observer.disconnect();
+    };
+  }, []);
+
   return (
     <div className="w-full h-full p-2 flex flex-col justify-start items-center bg-transparent">
       {/* Floating HUD Card: Transparent Dark IDE Theme (#181818 with backdrop blur) */}
       <div
+        ref={cardRef}
         className={`w-full bg-[#181818]/90 border ${
           isInteractive ? 'border-neutral-500/80 shadow-white/5' : 'border-white/10 shadow-black/60'
         } rounded-xl p-3.5 shadow-2xl backdrop-blur-md text-neutral-100 flex flex-col gap-2.5 transition-colors duration-200`}
@@ -32,7 +61,7 @@ export const OverlayHUD: React.FC<OverlayHUDProps> = ({
               : undefined
           }
         >
-          <StatusBar apiReady={apiReady} isInteractive={isInteractive} />
+          <StatusBar apiReady={apiReady} isInteractive={isInteractive} audio={audio} />
         </div>
 
         {/* Transient Hotkey Feedback Banner */}

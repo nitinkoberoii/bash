@@ -11,6 +11,9 @@ const bashAPI = {
   setClickThrough: (ignore: boolean): Promise<boolean> =>
     ipcRenderer.invoke(IPC_CHANNELS.SET_CLICK_THROUGH, ignore),
 
+  setOverlayHeight: (height: number): Promise<boolean> =>
+    ipcRenderer.invoke(IPC_CHANNELS.SET_OVERLAY_HEIGHT, height),
+
   quitApp: (): Promise<void> => ipcRenderer.invoke(IPC_CHANNELS.APP_QUIT),
 
   // Global Hotkey Subscriptions

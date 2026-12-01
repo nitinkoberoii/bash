@@ -119,6 +119,9 @@ if (!gotTheLock) {
     });
 
     if (process.env.VITE_DEV_SERVER_URL) {
+      mainWindow.webContents.on('console-message', (_event, _level, message) => {
+        console.log(`[Renderer] ${message}`);
+      });
       await mainWindow.loadURL(process.env.VITE_DEV_SERVER_URL);
     } else {
       await mainWindow.loadFile(path.join(__dirname, '../dist/index.html'));
@@ -131,6 +134,16 @@ if (!gotTheLock) {
     createSystemTray(mainWindow, {
       onToggleVisibility: toggleVisibility,
       onToggleInteractive: toggleInteractiveMode,
+      onToggleDevTools: process.env.VITE_DEV_SERVER_URL
+        ? () => {
+            if (!mainWindow || mainWindow.isDestroyed()) return;
+            if (mainWindow.webContents.isDevToolsOpened()) {
+              mainWindow.webContents.closeDevTools();
+            } else {
+              mainWindow.webContents.openDevTools({ mode: 'detach' });
+            }
+          }
+        : undefined,
     });
 
     // Automated CI/dev self-test teardown
@@ -155,6 +168,18 @@ if (!gotTheLock) {
     if (mainWindow && !mainWindow.isDestroyed()) {
       isClickThrough = ignore;
       mainWindow.setIgnoreMouseEvents(ignore, { forward: true });
+      return true;
+    }
+    return false;
+  });
+
+  ipcMain.handle(IPC_CHANNELS.SET_OVERLAY_HEIGHT, (_event, height: number): boolean => {
+    if (mainWindow && !mainWindow.isDestroyed() && Number.isFinite(height)) {
+      const clampedHeight = Math.max(200, Math.min(640, Math.ceil(height)));
+      const [currentWidth] = mainWindow.getSize();
+      mainWindow.setResizable(true);
+      mainWindow.setSize(currentWidth, clampedHeight);
+      mainWindow.setResizable(false);
       return true;
     }
     return false;

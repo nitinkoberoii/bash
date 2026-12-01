@@ -5,6 +5,7 @@ let tray: Tray | null = null;
 export interface TrayCallbacks {
   onToggleVisibility: () => void;
   onToggleInteractive: () => void;
+  onToggleDevTools?: () => void;
 }
 
 /**
@@ -55,7 +56,7 @@ export function createSystemTray(
     tray = new Tray(icon);
     tray.setToolTip('Project Bash — Stealth AI Interview Copilot');
 
-    const contextMenu = Menu.buildFromTemplate([
+    const menuItems: Electron.MenuItemConstructorOptions[] = [
       {
         label: 'Toggle Visibility (Ctrl+Shift+H)',
         click: callbacks.onToggleVisibility,
@@ -64,14 +65,26 @@ export function createSystemTray(
         label: 'Toggle Interactive / Click-Through (Ctrl+Shift+I)',
         click: callbacks.onToggleInteractive,
       },
+    ];
+
+    if (callbacks.onToggleDevTools) {
+      menuItems.push({
+        label: 'Toggle DevTools (Dev)',
+        click: callbacks.onToggleDevTools,
+      });
+    }
+
+    menuItems.push(
       { type: 'separator' },
       {
         label: 'Quit Project Bash',
         click: () => {
           app.quit();
         },
-      },
-    ]);
+      }
+    );
+
+    const contextMenu = Menu.buildFromTemplate(menuItems);
 
     tray.setContextMenu(contextMenu);
 

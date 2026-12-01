@@ -13,6 +13,7 @@ export const IPC_CHANNELS = {
   // Window & Mouse Control (Renderer -> Main)
   SET_CLICK_THROUGH: 'bash:window:set-click-through',
   SET_OPACITY: 'bash:window:set-opacity',
+  SET_OVERLAY_HEIGHT: 'bash:window:set-overlay-height',
 
   // Audio Device Discovery (Renderer <-> Main)
   GET_AUDIO_SOURCES: 'bash:audio:get-sources',
@@ -49,6 +50,7 @@ export type HotkeyAction =
 export interface IPCInvokeContract {
   [IPC_CHANNELS.SET_CLICK_THROUGH]: (ignore: boolean) => Promise<boolean>;
   [IPC_CHANNELS.SET_OPACITY]: (opacity: number) => Promise<boolean>;
+  [IPC_CHANNELS.SET_OVERLAY_HEIGHT]: (height: number) => Promise<boolean>;
   [IPC_CHANNELS.GET_AUDIO_SOURCES]: () => Promise<AudioSourceDescriptor[]>;
   [IPC_CHANNELS.SAVE_AUTH_TOKEN]: (token: string) => Promise<boolean>;
   [IPC_CHANNELS.GET_AUTH_TOKEN]: () => Promise<string | null>;

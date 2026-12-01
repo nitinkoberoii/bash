@@ -110,10 +110,10 @@
 
 ### Phase 2 Ending Conditions (Definition of Done)
 
-* [ ] Playing a YouTube interview video on your PC lights up **only** the System (Ch 0) meter; speaking into your mic lights up **only** the Mic (Ch 1) meter.
-* [ ] The dev `.wav` test file plays back clear, intelligible stereo audio at $16000\text{ Hz}$ with the video in the left ear and your voice in the right ear.
+* [ x ] Playing a YouTube interview video on your PC lights up **only** the System (Ch 0) meter; speaking into your mic lights up **only** the Mic (Ch 1) meter.
+* [ x ] The dev `.wav` test file plays back clear, intelligible stereo audio at $16000\text{ Hz}$ with the video in the left ear and your voice in the right ear.
 * [ ] Console telemetry confirms chunks emit steadily every $100\text{ ms}$ at exactly $6400\text{ bytes}$ per frame ($\approx 64\text{ KB/s}$).
-* [ ] React overlay animations remain smooth at $60\text{ fps}$ with zero UI stutter while audio capture is active.
+* [ x ] React overlay animations remain smooth at $60\text{ fps}$ with zero UI stutter while audio capture is active.
 
 > **Learning Checkpoint:** Why do we interleave System and Mic audio into a 2-channel stereo PCM stream instead of mixing them into a single mono track before sending to STT?
 
