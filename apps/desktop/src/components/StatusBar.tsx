@@ -1,11 +1,14 @@
 import React, { useState } from 'react';
 import { PROJECT_NAME } from '@bash/shared';
 import type { AudioPipelineHookResult } from '../hooks/useAudioPipeline';
+import type { SessionWSHookResult } from '../hooks/useSessionWS';
+import type { SessionWSStatus } from '../ws/sessionClient';
 
 export interface StatusBarProps {
   apiReady: boolean;
   isInteractive: boolean;
   audio: AudioPipelineHookResult;
+  sessionWS: SessionWSHookResult;
 }
 
 interface ChannelMeterProps {
@@ -13,6 +16,53 @@ interface ChannelMeterProps {
   tag: string;
   level: number;
   active: boolean;
+}
+
+interface ConnectionDisplay {
+  label: 'Disconnected' | 'Connecting' | 'Live' | 'Paused';
+  dotClass: string;
+  pillClass: string;
+  title: string;
+}
+
+function getConnectionDisplay(
+  status: SessionWSStatus,
+  reconnectAttempt: number
+): ConnectionDisplay {
+  switch (status) {
+    case 'live':
+      return {
+        label: 'Live',
+        dotClass: 'bg-emerald-400 animate-pulse',
+        pillClass: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30',
+        title: 'WebSocket connected and streaming',
+      };
+    case 'paused':
+      return {
+        label: 'Paused',
+        dotClass: 'bg-amber-400',
+        pillClass: 'bg-amber-500/15 text-amber-300 border-amber-500/30',
+        title: 'Audio streaming paused (KeepAlive active)',
+      };
+    case 'connecting':
+    case 'reconnecting':
+      return {
+        label: 'Connecting',
+        dotClass: 'bg-amber-400 animate-pulse',
+        pillClass: 'bg-amber-500/10 text-amber-200 border-amber-500/25',
+        title:
+          status === 'reconnecting'
+            ? `Reconnecting to server (attempt #${reconnectAttempt})`
+            : 'Connecting to WebSocket gateway',
+      };
+    case 'disconnected':
+      return {
+        label: 'Disconnected',
+        dotClass: 'bg-neutral-500',
+        pillClass: 'bg-[#202020] text-neutral-400 border-white/10',
+        title: 'WebSocket disconnected',
+      };
+  }
 }
 
 const ChannelMeter: React.FC<ChannelMeterProps> = ({ label, tag, level, active }) => {
@@ -44,23 +94,39 @@ const ChannelMeter: React.FC<ChannelMeterProps> = ({ label, tag, level, active }
   );
 };
 
-export const StatusBar: React.FC<StatusBarProps> = ({ apiReady, isInteractive, audio }) => {
+export const StatusBar: React.FC<StatusBarProps> = ({
+  apiReady,
+  isInteractive,
+  audio,
+  sessionWS,
+}) => {
   const [isAudioExpanded, setIsAudioExpanded] = useState(false);
   const isAudioActive = audio.status === 'active';
   const isAudioStarting = audio.status === 'starting';
+  const connection = getConnectionDisplay(sessionWS.status, sessionWS.reconnectAttempt);
 
   return (
     <div className="flex flex-col gap-2 select-none">
       {/* Top Status Strip */}
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-1.5">
+      <div className="flex items-center justify-between gap-1.5">
+        <div className="flex items-center gap-1.5 min-w-0">
           <span
-            className={`w-2 h-2 rounded-full ${
+            title={apiReady ? 'Electron IPC Ready' : 'Initializing IPC'}
+            className={`w-2 h-2 shrink-0 rounded-full ${
               apiReady ? (isInteractive ? 'bg-neutral-200' : 'bg-emerald-400') : 'bg-amber-400'
             } animate-pulse`}
           />
           <span className="text-[11px] font-semibold tracking-wide uppercase text-neutral-300">
             {PROJECT_NAME}
+          </span>
+
+          {/* Live WebSocket Connection Status Indicator */}
+          <span
+            title={connection.title}
+            className={`inline-flex items-center gap-1 text-[10px] font-medium px-1.5 py-0.5 rounded border ${connection.pillClass}`}
+          >
+            <span className={`w-1.5 h-1.5 rounded-full ${connection.dotClass}`} />
+            <span>{connection.label}</span>
           </span>
 
           {/* Collapsible Audio Diagnostics Toggle */}
@@ -69,37 +135,34 @@ export const StatusBar: React.FC<StatusBarProps> = ({ apiReady, isInteractive, a
             onClick={() => setIsAudioExpanded((prev) => !prev)}
             style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
             title="Toggle Dual-Channel Audio Meters"
-            className={`ml-1 inline-flex items-center gap-1 text-[10px] font-medium px-1.5 py-0.5 rounded border transition-colors ${
+            className={`inline-flex items-center gap-1 text-[10px] font-medium px-1.5 py-0.5 rounded border transition-colors ${
               isAudioActive
                 ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30 hover:bg-emerald-500/25'
                 : 'bg-[#202020] text-neutral-300 border-white/10 hover:border-white/25 hover:text-white'
             }`}
           >
-            <span
-              className={`w-1.5 h-1.5 rounded-full ${
-                isAudioActive
-                  ? 'bg-emerald-400 animate-pulse'
-                  : audio.status === 'error'
-                    ? 'bg-red-400'
-                    : 'bg-neutral-500'
-              }`}
-            />
             <span>{isAudioActive ? 'AUDIO LIVE' : 'AUDIO'}</span>
             <span className="text-[9px] text-neutral-400">{isAudioExpanded ? '▲' : '▼'}</span>
           </button>
         </div>
 
         <div
-          className="flex items-center gap-1.5"
+          className="flex items-center gap-1 shrink-0"
           style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
         >
           {isInteractive ? (
-            <span className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-white/10 text-neutral-100 border border-white/20 animate-pulse">
-              INTERACTIVE (Draggable)
+            <span
+              title="Interactive mode (draggable) — press Ctrl+Shift+I to lock"
+              className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-white/10 text-neutral-100 border border-white/20 animate-pulse"
+            >
+              DRAG
             </span>
           ) : (
-            <span className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-400 border border-emerald-500/25">
-              LOCKED (Click-Through)
+            <span
+              title="Click-through locked — press Ctrl+Shift+I to drag"
+              className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-400 border border-emerald-500/25"
+            >
+              LOCKED
             </span>
           )}
           <span className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-[#202020] text-neutral-300 border border-white/10">
@@ -119,24 +182,39 @@ export const StatusBar: React.FC<StatusBarProps> = ({ apiReady, isInteractive, a
               16kHz Stereo PCM16{' '}
               {isAudioActive && audio.lastFrameBytes > 0 ? `• ${audio.lastFrameBytes}B/100ms` : ''}
             </span>
-            <button
-              type="button"
-              disabled={isAudioStarting}
-              onClick={() => {
-                if (isAudioActive) {
-                  void audio.stopAudio();
-                } else {
-                  void audio.startAudio();
-                }
-              }}
-              className={`text-[10px] font-medium px-2 py-0.5 rounded border transition-colors ${
-                isAudioActive
-                  ? 'bg-red-500/15 text-red-300 border-red-500/30 hover:bg-red-500/25'
-                  : 'bg-white/10 text-neutral-100 border-white/15 hover:bg-white/20'
-              } disabled:opacity-50`}
-            >
-              {isAudioStarting ? 'Starting...' : isAudioActive ? 'Stop Capture' : 'Start Capture'}
-            </button>
+            <div className="flex items-center gap-1.5">
+              {isAudioActive && (
+                <button
+                  type="button"
+                  onClick={() => sessionWS.togglePause()}
+                  className={`text-[10px] font-medium px-2 py-0.5 rounded border transition-colors ${
+                    sessionWS.isPaused
+                      ? 'bg-amber-500/15 text-amber-300 border-amber-500/30 hover:bg-amber-500/25'
+                      : 'bg-white/10 text-neutral-200 border-white/15 hover:bg-white/20'
+                  }`}
+                >
+                  {sessionWS.isPaused ? 'Resume Audio' : 'Pause Audio'}
+                </button>
+              )}
+              <button
+                type="button"
+                disabled={isAudioStarting}
+                onClick={() => {
+                  if (isAudioActive) {
+                    void audio.stopAudio();
+                  } else {
+                    void audio.startAudio();
+                  }
+                }}
+                className={`text-[10px] font-medium px-2 py-0.5 rounded border transition-colors ${
+                  isAudioActive
+                    ? 'bg-red-500/15 text-red-300 border-red-500/30 hover:bg-red-500/25'
+                    : 'bg-white/10 text-neutral-100 border-white/15 hover:bg-white/20'
+                } disabled:opacity-50`}
+              >
+                {isAudioStarting ? 'Starting...' : isAudioActive ? 'Stop Capture' : 'Start Capture'}
+              </button>
+            </div>
           </div>
 
           <ChannelMeter label="SYS" tag="CH0" level={audio.levelLeft} active={isAudioActive} />

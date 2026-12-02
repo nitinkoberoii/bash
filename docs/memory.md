@@ -4,11 +4,11 @@
 
 **Architecture Version:** 2.1 (Node.js / Electron Stealth Desktop Architecture)
 
-**Last Updated:** 2026-12-01
+**Last Updated:** 2026-12-02
 
-**Current Phase:** Phase 2 (Dual-Channel Audio Capture & Signal Processing Pipeline) — Milestone 2.3 Complete (Pending Phase 2 Gate Verification & Learning Checkpoint)
+**Current Phase:** Phase 3 (Backend WebSocket Gateway & Streaming Transcription) — Milestone 3.4 Complete (Pending Phase 3 Gate Verification & Learning Checkpoint)
 
-**Next Action:** Run **Phase 2 Ending Conditions** (live loopback/mic meter check, 5s `.wav` ear-channel playback, console telemetry) & **Phase 2 Learning Checkpoint**, then advance to **Phase 3 (Milestone 3.1: Node.js WebSocket Gateway Scaffold)**
+**Next Action:** Verify **Phase 3 Ending Conditions** (live `INT`/`YOU` transcript test with Deepgram key, $< 600\text{ ms}$ latency, $30\text{ s}$ pause/resume, server restart auto-reconnect) and answer the **Phase 3 Learning Checkpoint**, then advance to **Phase 4 (Milestone 4.1: Sliding Context Window Manager)**.
 
 > **MANDATORY AI UPDATE PROTOCOL (DEFAULT BEHAVIOR)**
 >
@@ -126,10 +126,18 @@ Do **not** reverse these decisions unless explicitly instructed by the user:
 
   * **Completed Milestone 2.3 (UI Milestone: Dual-Channel Audio Meters & Local 5s `.wav` Loopback Verifier):** Added `SET_OVERLAY_HEIGHT` typed IPC channel across `packages/shared`, `preload.ts`, and `main.ts` paired with a `ResizeObserver` in `OverlayHUD.tsx` so expanding/collapsing drawers dynamically resizes the transparent `BrowserWindow`. Implemented `apps/desktop/src/audio/wav-encoder.ts` (`encodeWavBytes`, `createWavBlob`) writing standard 44-byte RIFF/WAVE PCM16 stereo headers. Built `apps/desktop/src/hooks/useAudioPipeline.ts` managing dual-stream lifecycle, dBFS-scaled RMS meter levels, dev-mode 1s console throughput telemetry, and a 5-second (50-frame) `.wav` recorder with local playback and file download. Updated `StatusBar.tsx` with a collapsible Audio Diagnostics panel displaying independent GPU-composited (`scaleX`) **CH0 SYS** and **CH1 MIC** level meters and dev `.wav` test controls. Verified with 17 unit tests (`capture`, `pcm-codec`, `wav-encoder`), `tsc -b`, `eslint`, `prettier`, and Vite production bundle emitting `dist/assets/pcm-worklet-*.js`.
 
+  * **Completed Milestone 3.1 (Third-Party Packages & Node.js Gateway Scaffold):** Installed `express`, `ws`, `cors`, `pino`, and TypeScript definitions (`@types/express`, `@types/ws`, `@types/cors`) in `apps/server`. Built redacted Pino logger factory (`src/config/logger.ts`), per-connection `SessionController` (`src/gateway/sessionCtrl.ts`) with Zod-validated `ClientWSMessage` dispatch, `SESSION_READY` emission, `PAUSE_AUDIO` server-side audio gating, and unaligned PCM16 guards. Built `createWsGateway` (`src/gateway/wsServer.ts`) attaching `WebSocketServer({ noServer: true })` to `/ws/session`, maintaining a `Map<string, SessionController>` registry, demultiplexing binary vs. JSON frames (`isBinary`), and reaping dead peers via $30\text{ s}$ RFC 6455 `ping`/`pong` heartbeats. Extracted `createBashServer` (`src/app.ts`) exposing `GET /health` + Express middleware and wired graceful `SIGINT`/`SIGTERM` shutdown in `src/index.ts`. Verified with 4 passing integration tests in `test/wsServer.test.ts`, `pnpm typecheck`, `pnpm run lint`, and `pnpm format:check`.
+
+  * **Completed Milestone 3.2 (Client WebSocket Hook & Audio Streaming):** Implemented pure stateful transport `SessionWSClient` (`apps/desktop/src/ws/sessionClient.ts`) and React hook `useSessionWS` (`apps/desktop/src/hooks/useSessionWS.ts`) handling `/ws/session` connections, `SESSION_START` $\to$ `SESSION_READY` handshake, raw binary `ArrayBuffer` PCM16 streaming, `PAUSE_AUDIO` gating (with state sync across reconnects), `bufferedAmount` ($64000\text{-byte}$) backpressure shedding, and exponential backoff reconnection ($500\text{ ms} \to 10\text{ s}$ cap). Wired `useAudioPipeline` (`onPcmFrame` callback ref), `App.tsx` (auto-connect on active audio, `Ctrl+Shift+Space`/`X` WS control dispatch), `StatusBar.tsx` (`Pause Audio`/`Resume Audio` + WS status telemetry), `OverlayHUD.tsx` footer status, and CSP `127.0.0.1` connect origins in `index.html`. Verified with 22 passing desktop unit tests (including 5 new tests in `test/sessionWS.test.ts`), `pnpm typecheck`, `pnpm run lint`, `pnpm format:check`, and `pnpm --filter @bash/desktop build`.
+
+  * **Completed Milestone 3.3 (Third-Party Package Milestone: Deepgram Streaming Bridge):** Installed `@deepgram/sdk` (`^5.21.0`) in `apps/server`. Implemented `DeepgramBridge`, `mapChannelToSpeaker`, and `parseDeepgramResults` in `apps/server/src/ai/deepgram.ts` configured with `nova-2`, `linear16`, $16000\text{ Hz}$, `channels=2`, `multichannel='true'`, `interim_results='true'`, `endpointing=300`, and `utterance_end_ms=1000`. Added bounded pre-open PCM buffering (`20` frames), deterministic speaker mapping (`[0, 2]` $\to$ `interviewer`, `[1, 2]` $\to$ `candidate`), and $8\text{ s}$ `{ type: 'KeepAlive' }` heartbeats during silent/paused intervals. Wired `DeepgramBridge` lifecycle into `SessionController`, `wsServer.ts`, `app.ts`, and `index.ts` so live binary frames forward to Deepgram and parsed transcripts emit `TRANSCRIPT_DELTA` to the client. Verified with 9 passing server tests (`test/deepgram.test.ts` + `test/wsServer.test.ts`), `pnpm typecheck`, `pnpm run lint`, and `pnpm format:check`.
+
+  * **Completed Milestone 3.4 (UI Milestone: Live Transcript Ticker):** Implemented pure rolling transcript buffer (`apps/desktop/src/ws/transcriptBuffer.ts`) managing per-speaker interim replacement (`isFinal: false`), promotion on `isFinal: true`, and a `50`-entry finalized rolling cap. Wired `TRANSCRIPT_DELTA` ingestion and `clearTranscripts` into `useSessionWS.ts`. Updated `StatusBar.tsx` with a live connection status badge (`Disconnected`, `Connecting`, `Live`, `Paused`) and compact mode pills (`LOCKED`/`DRAG`, `STEALTH`), and added a collapsible, auto-scrolling **Live Transcript** ticker drawer in `OverlayHUD.tsx` showing dimmed interim vs. crisp finalized lines tagged `INT` (sky) and `YOU` (emerald), plus gateway error banners. Verified with 24 passing desktop unit tests (including 2 new tests in `test/transcriptBuffer.test.ts`), `pnpm typecheck`, `pnpm run lint`, `pnpm format:check`, and `pnpm --filter @bash/desktop build`.
+
 * **What We Need to Do Right Now:**
 
-  * Verify **Phase 2 Ending Conditions** on Windows hardware (play YouTube/video for CH0 vs. speak into mic for CH1, listen to 5s `.wav` left/right channel separation, confirm $6400\text{ bytes}/100\text{ ms}$ console telemetry and $60\text{ fps}$ smoothness) and answer the **Phase 2 Learning Checkpoint**.
-  * Advance to **Phase 3 — Milestone 3.1 (Third-Party Packages & Node.js Gateway Scaffold)**.
+  * Verify **Phase 3 Ending Conditions** with a live `DEEPGRAM_API_KEY` in `apps/server/.env` (confirm `INT` vs. `YOU` separation, $< 600\text{ ms}$ transcript latency, $30\text{ s}$ pause/resume `KeepAlive`, and automatic reconnect after server restart) and complete the **Phase 3 Learning Checkpoint** (*how `interim_results` vs. `is_final` + `endpointing` work before feeding text to an LLM*).
+  * Advance to **Phase 4 — Milestone 4.1 (Sliding Context Window Manager, `contextMgr.ts`)**.
 
 * **Active Blockers / Open Decisions:**
 
@@ -183,17 +191,17 @@ Do **not** reverse these decisions unless explicitly instructed by the user:
 
 * `[~]` **Gate:** Phase 2 Ending Conditions & Learning Checkpoint Verified
 
-### Phase 3: Backend WebSocket Gateway & Streaming Transcription (`Pending`)
+### Phase 3: Backend WebSocket Gateway & Streaming Transcription (`In Progress`)
 
-* `[ ]` **3.1** — Third-Party Packages (`express`, `ws`, `pino`) & Node.js Gateway Scaffold
+* `[x]` **3.1** — Third-Party Packages (`express`, `ws`, `cors`, `pino`) & Node.js Gateway Scaffold
 
-* `[ ]` **3.2** — Client WebSocket Hook (`useSessionWS.ts`), Binary Audio Streaming & Backoff Reconnect
+* `[x]` **3.2** — Client WebSocket Hook (`useSessionWS.ts`), Binary Audio Streaming & Backoff Reconnect
 
-* `[ ]` **3.3** — **Third-Party Package Milestone:** Deepgram Streaming Bridge (`nova-2`, multichannel, KeepAlive)
+* `[x]` **3.3** — **Third-Party Package Milestone:** Deepgram Streaming Bridge (`nova-2`, multichannel, KeepAlive)
 
-* `[ ]` **3.4** — **UI Milestone:** Live Transcript Ticker (`INT` vs. `YOU` labels & status indicator)
+* `[x]` **3.4** — **UI Milestone:** Live Transcript Ticker (`INT` vs. `YOU` labels & status indicator)
 
-* `[ ]` **Gate:** Phase 3 Ending Conditions & Learning Checkpoint Verified
+* `[~]` **Gate:** Phase 3 Ending Conditions & Learning Checkpoint Verified
 
 ### Phase 4: AI Reasoning Pipeline, Context Engine & CAS Rate Limiter (`Pending`)
 
@@ -254,11 +262,18 @@ Do **not** reverse these decisions unless explicitly instructed by the user:
   * `src/models.ts` — Domain DTOs (`TranscriptUtterance`, `HintDTO`, `ProfileDTO`, `UserSettings`, `SessionDTO`).
   * `src/index.ts` — Central re-export hub for all contracts and core metadata.
 * `apps/server/` — Node.js backend workspace (`@bash/server`).
-  * `package.json` — Workspace manifest consuming `@bash/shared: workspace:*`, `zod`, `dotenv`, and `tsx`.
+  * `package.json` — Workspace manifest consuming `@bash/shared: workspace:*`, `@deepgram/sdk`, `express`, `ws`, `cors`, `pino`, `zod`, `dotenv`, `tsx`, and `@types/*` definitions, plus `test` script.
   * `tsconfig.json` — Project references configuration extending root base.
   * `.env.example` — Template defining all required environment variables for development.
   * `src/config/env.ts` — Strict, fail-fast environment loader validating runtime variables with Zod schemas.
-  * `src/index.ts` — Server entry point validating environment and handling typed WebSocket message contracts.
+  * `src/config/logger.ts` — Structured Pino logger factory (`createLogger`) with secret redaction for tokens, auth headers, and API keys.
+  * `src/ai/deepgram.ts` — Deepgram `@deepgram/sdk` v5 streaming bridge (`DeepgramBridge`, `mapChannelToSpeaker`, `parseDeepgramResults`) configuring `nova-2` multichannel PCM16 STT, pre-open audio buffering, and $8\text{ s}$ `KeepAlive` frames.
+  * `src/gateway/sessionCtrl.ts` — Per-connection `SessionController` validating `ClientWSMessage` frames via Zod, managing `DeepgramBridge` per session, forwarding binary audio, emitting `SESSION_READY`/`TRANSCRIPT_DELTA`/`ERROR`, and tracking frame stats.
+  * `src/gateway/wsServer.ts` — `createWsGateway` mounting `WebSocketServer({ noServer: true })` on `/ws/session` with `Map<string, SessionController>`, `isBinary` frame demultiplexing, and $30\text{ s}$ `ping`/`pong` heartbeat reaping.
+  * `src/app.ts` — `createBashServer` assembling Express (`cors`, `express.json`, `GET /health`, 404/500 handlers), `http.Server`, and `createWsGateway` with clean `listen()`/`close()`.
+  * `src/index.ts` — Server entry point validating `env`, starting the HTTP/WS server on `env.PORT`, and handling `SIGINT`/`SIGTERM` graceful shutdown.
+  * `test/deepgram.test.ts` — Unit test suite verifying channel-to-speaker mapping, interim/final `Results` parsing, `nova-2` multichannel options, pre-open buffer flushing, and $8\text{ s}$ `KeepAlive` heartbeats.
+  * `test/wsServer.test.ts` — Integration test suite verifying `/health`, `SESSION_START` $\to$ `SESSION_READY`, binary PCM16 + `PAUSE_AUDIO` gating, `TRANSCRIPT_DELTA` emission via `DeepgramBridge`, invalid JSON/schema errors, upgrade path rejection, and missed-pong socket termination.
 * `apps/desktop/` — Electron + React desktop workspace (`@bash/desktop`).
   * `package.json` — Desktop workspace manifest configuring Vite, React 19, Tailwind CSS, and `dist-electron/main.js` entry point.
   * `vite.config.ts` — Vite build and dev configuration utilizing `@vitejs/plugin-react` and `vite-plugin-electron/simple`.
@@ -267,22 +282,27 @@ Do **not** reverse these decisions unless explicitly instructed by the user:
   * `electron/main.ts` — Main process entry point enforcing single-instance lock, top-center monitor positioning, `setContentProtection(true)`, `setIgnoreMouseEvents(true, { forward: true })`, programmatic loopback audio request handler (`session.setDisplayMediaRequestHandler`), media permission auto-approval, dynamic `SET_OVERLAY_HEIGHT` resizing, global shortcuts (`Ctrl+Shift+H/I/Space/X`), and system tray lifecycle.
   * `electron/preload.ts` — Typed Preload script exposing `window.bashAPI` with `onInteractiveToggle`, `onManualTrigger`, `onClearContext`, `setClickThrough`, and `setOverlayHeight` via `contextBridge`.
   * `src/main.tsx` — React 19 entry point mounting the root application into `#root`.
-  * `src/App.tsx` — Root component orchestrating hotkey event subscriptions, audio pipeline hook (`useAudioPipeline`), and passing state to `OverlayHUD`.
+  * `src/App.tsx` — Root component orchestrating hotkey event subscriptions, `useSessionWS` + `useAudioPipeline` streaming lifecycle, and passing state to `OverlayHUD`.
+  * `src/ws/sessionClient.ts` — Stateful WebSocket client (`SessionWSClient`, `calculateBackoffDelay`) managing `SESSION_START` $\to$ `SESSION_READY`, binary PCM16 streaming, `PAUSE_AUDIO` gating, `bufferedAmount` backpressure shedding, and $500\text{ ms} \to 10\text{ s}$ exponential backoff reconnection.
+  * `src/ws/transcriptBuffer.ts` — Immutable rolling transcript state reducer (`applyTranscriptDelta`, `getVisibleTranscriptEntries`) updating per-speaker interim lines in place, promoting finalized lines, and capping history at `50` entries.
+  * `src/hooks/useSessionWS.ts` — React hook wrapping `SessionWSClient` and `transcriptBuffer` with lifecycle teardown, connection snapshot state, live `transcripts`, and `triggerHint`/`clearContext`/`clearTranscripts`/`togglePause`/`sendAudioFrame` controls.
   * `src/audio/capture.ts` — Dual-channel audio stream acquisition module acquiring Windows system audio loopback (`getDisplayMedia` with automatic dummy video track disposal) and candidate microphone (`getUserMedia` with WebRTC DSP constraints), with parallel resolution and atomic track cleanup on failure.
   * `src/audio/pcm-codec.ts` — Pure DSP codec (`StereoPcmFrameBuilder`, `float32ToInt16`) performing zero-drift rational downsampling ($48\text{ kHz}/44.1\text{ kHz} \to 16\text{ kHz}$), `Float32` to `Int16` conversion, stereo interleaving, RMS calculation, and exact $100\text{ ms}$ ($6400\text{-byte}$) chunking.
   * `src/audio/pcm-worklet.ts` — Custom `AudioWorkletProcessor` (`bash-pcm-processor`) running on `AudioWorkletGlobalScope` and posting transferable `ArrayBuffer` frames via `port.postMessage`.
   * `src/audio/pipeline.ts` — Web Audio graph orchestrator (`createStereoPcmPipeline`) routing Ch 0/Ch 1 through `ChannelMergerNode(2)` $\to$ `AudioWorkletNode` $\to$ zero-gain `GainNode` sink with clean teardown and reset.
   * `src/audio/wav-encoder.ts` — Pure RIFF/WAVE encoder (`encodeWavBytes`, `createWavBlob`) prepending standard 44-byte stereo PCM16 headers.
   * `src/audio/index.ts` — Re-export barrel for desktop audio capture, DSP codec, pipeline, and WAV encoding APIs.
-  * `src/hooks/useAudioPipeline.ts` — React lifecycle hook driving dual-channel capture, dBFS meter scaling, dev console throughput logging, and dev-only 5s `.wav` recording/playback.
-  * `src/components/StatusBar.tsx` — Micro-status bar displaying live connection pulse, collapsible dual-channel RMS meters (`CH0 SYS`, `CH1 MIC`), dev 5s `.wav` verifier controls, mode badges (`LOCKED` vs. `INTERACTIVE`), and stealth indicator with explicit `no-drag` styles.
-  * `src/components/OverlayHUD.tsx` — Floating frosted-glass HUD card with dynamic `-webkit-app-region: drag` header, `ResizeObserver` window auto-height sync, hotkey toast notifications, and peripheral scan-optimized hint bullets.
-  * `src/index.css` & `index.html` — Transparent background styling and user-select suppression for seamless glass rendering.
+  * `src/hooks/useAudioPipeline.ts` — React lifecycle hook driving dual-channel capture, downstream `onPcmFrame` forwarding, dBFS meter scaling, dev console throughput logging, and dev-only 5s `.wav` recording/playback.
+  * `src/components/StatusBar.tsx` — Micro-status bar displaying live connection status pill (`Disconnected`, `Connecting`, `Live`, `Paused`), collapsible dual-channel RMS meters (`CH0 SYS`, `CH1 MIC`), `Pause Audio`/`Resume Audio`, dev 5s `.wav` verifier controls, mode badges (`LOCKED` vs. `DRAG`), and `STEALTH` indicator with explicit `no-drag` styles.
+  * `src/components/OverlayHUD.tsx` — Floating frosted-glass HUD card with dynamic `-webkit-app-region: drag` header, `ResizeObserver` window auto-height sync, hotkey toast & gateway error banners, toggleable Live Transcript ticker (`INT` vs. `YOU` interim/final lines), and peripheral scan-optimized hint bullets.
+  * `src/index.css` & `index.html` — Transparent background styling, user-select suppression, and strict CSP (`ws://localhost:*`, `ws://127.0.0.1:*`, `blob:` media).
   * `src/types/audioworklet.d.ts` — Strict ambient TypeScript declarations for `AudioWorkletGlobalScope` (`AudioWorkletProcessor`, `registerProcessor`, `sampleRate`).
   * `src/types/electron.d.ts` — TypeScript ambient declaration attaching typed `bashAPI` to `window`.
   * `src/types/vite-env.d.ts` — Vite client type reference enabling typed `?worker&url` imports.
   * `test/capture.test.ts` — Unit test suite verifying system audio loopback acquisition, video track disposal, WebRTC constraint delegation, parallel dual-stream acquisition, and `stopAll()` track termination.
   * `test/pcm-codec.test.ts` — Unit test suite verifying `float32ToInt16` clamping, $48\text{ kHz}$ and fractional $44.1\text{ kHz}$ resampling with zero drift, strict stereo channel isolation, tone frequency preservation, and `6400`-byte frame boundaries.
+  * `test/sessionWS.test.ts` — Unit test suite verifying exponential backoff ($500\text{ ms} \to 10\text{ s}$ cap), `SESSION_START` $\to$ `SESSION_READY` handshake, binary PCM16 streaming, `PAUSE_AUDIO` gating, `bufferedAmount` backpressure drops, and reconnect/disconnect cancellation.
+  * `test/transcriptBuffer.test.ts` — Unit test suite verifying per-speaker interim replacement, finalization promotion, blank filtering, and rolling max-entry bounds.
   * `test/wav-encoder.test.ts` — Unit test suite verifying 44-byte RIFF/WAVE header fields, 5-second (`320,044`-byte) buffer sizing, and payload byte order.
   * `tsconfig.json` — Composite TypeScript project references configuration with DOM and React JSX support.
 
@@ -319,6 +339,10 @@ Do **not** reverse these decisions unless explicitly instructed by the user:
 | `2026-11-23` | `Phase 2 / 2.1` | Implemented dual-channel audio stream acquisition in `apps/desktop/src/audio/capture.ts` (system loopback via `getDisplayMedia` + mic via `getUserMedia`) and configured Electron Main `setDisplayMediaRequestHandler` for zero-prompt loopback capture. | Verified clean: 7 automated unit tests passed in `capture.test.ts` (code 0), production build compiled, monorepo `pnpm format`, `pnpm lint`, and `pnpm typecheck` passed with 0 errors. |
 | `2026-12-01` | `Phase 2 / 2.2` | Implemented stereo DSP codec (`pcm-codec.ts`), `BashPcmProcessor` (`pcm-worklet.ts`), and `createStereoPcmPipeline` (`pipeline.ts`) using `ChannelMergerNode(2)`, exact rational downsampling to $16000\text{ Hz}$, interleaved `Int16` $100\text{ ms}$ ($6400\text{-byte}$) frames, and zero-copy transferable `MessagePort` delivery. | Verified clean: 14 unit tests (`capture.test.ts` + `pcm-codec.test.ts`) passed, `pnpm typecheck`, `pnpm lint`, `pnpm format`, and `@bash/desktop` Vite production build passed with 0 errors. |
 | `2026-12-01` | `Phase 2 / 2.3` | Built collapsible dual-channel audio RMS meters (`CH0 SYS`, `CH1 MIC`) and dev-only 5s `.wav` loopback verifier (`wav-encoder.ts`, `useAudioPipeline.ts`, `StatusBar.tsx`) plus `SET_OVERLAY_HEIGHT` auto-sizing in `OverlayHUD.tsx` and `main.ts`. | Verified clean: 17 unit tests (`capture`, `pcm-codec`, `wav-encoder`) passed, `pnpm typecheck`, `pnpm lint`, `pnpm format`, and Vite production build (including `pcm-worklet` bundle) passed with 0 errors. |
+| `2026-12-02` | `Phase 3 / 3.1` | Installed `express`, `ws`, `cors`, `pino` (+ `@types/*`) in `apps/server`. Implemented `createLogger`, `SessionController`, `createWsGateway` (`/ws/session`, binary/JSON demux, `ping`/`pong` heartbeats), `createBashServer` (`GET /health`), and graceful shutdown in `src/index.ts`. | Verified clean: 4 integration tests passed (`apps/server/test/wsServer.test.ts`), `pnpm typecheck`, `pnpm run lint`, and `pnpm format:check` passed with 0 errors. |
+| `2026-12-02` | `Phase 3 / 3.2` | Implemented `SessionWSClient` (`src/ws/sessionClient.ts`) and `useSessionWS` (`src/hooks/useSessionWS.ts`) with `/ws/session` handshake, binary PCM16 streaming, `PAUSE_AUDIO` gating, `bufferedAmount` backpressure drops, and $500\text{ ms} \to 10\text{ s}$ exponential backoff reconnect; wired into `useAudioPipeline`, `App.tsx`, `StatusBar.tsx`, and `OverlayHUD.tsx`. | Verified clean: 22 desktop unit tests passed (including 5 in `test/sessionWS.test.ts`), `pnpm typecheck`, `pnpm run lint`, `pnpm format:check`, and `pnpm --filter @bash/desktop build` passed with 0 errors. |
+| `2026-12-02` | `Phase 3 / 3.3` | Installed `@deepgram/sdk` (`^5.21.0`) in `apps/server`. Implemented `DeepgramBridge` (`src/ai/deepgram.ts`) with `nova-2`, `linear16`, $16000\text{ Hz}$, 2-channel multichannel, deterministic `[0, 2]`/`[1, 2]` speaker mapping, pre-open audio buffering, and $8\text{ s}$ `KeepAlive` frames; wired into `SessionController`, `wsServer.ts`, `app.ts`, and `index.ts`. | Verified clean: 9 server tests passed (`test/deepgram.test.ts` + `test/wsServer.test.ts`), `pnpm typecheck`, `pnpm run lint`, and `pnpm format:check` passed with 0 errors. |
+| `2026-12-02` | `Phase 3 / 3.4` | Built rolling transcript reducer (`src/ws/transcriptBuffer.ts`), wired `TRANSCRIPT_DELTA` state into `useSessionWS.ts`, added live connection status pills (`Disconnected`, `Connecting`, `Live`, `Paused`) in `StatusBar.tsx`, and built toggleable Live Transcript ticker (`INT` vs. `YOU` interim/final lines) in `OverlayHUD.tsx`. | Verified clean: 24 desktop unit tests passed (including 2 in `test/transcriptBuffer.test.ts`), `pnpm typecheck`, `pnpm run lint`, `pnpm format:check`, and `pnpm --filter @bash/desktop build` passed with 0 errors. |
 
 ## 8. Known Issues, Gotchas & Environment Notes
 
@@ -337,3 +361,5 @@ Do **not** reverse these decisions unless explicitly instructed by the user:
 * **AudioWorklet Module Isolation (`pcm-worklet.ts`):** Renderer code (`pipeline.ts`) must never import runtime values from `pcm-worklet.ts` (only its `?worker&url` asset path), because `pcm-worklet.ts` extends `AudioWorkletProcessor` and calls `registerProcessor()`, which only exist in `AudioWorkletGlobalScope`. Shared constants (`BASH_PCM_PROCESSOR_NAME`) and message types live in `pcm-codec.ts`.
 * **Rational Phase Accumulation vs. Float Resampling:** Fractional float phase accumulators drift by `1e-12` on $44100 \to 16000\text{ Hz}$ over 16,000 samples (missing the 10th frame per second). Using integer step/limit arithmetic (`step = targetSampleRate`, `limit = inputSampleRate`) guarantees zero drift over multi-hour sessions.
 * **CSP `media-src` for `.wav` Blob Playback:** `index.html` enforces `default-src 'self'`, which blocks `new Audio(blobUrl)` with `NotSupportedError: Failed to load because no supported source was found` unless `media-src 'self' blob:` is explicitly permitted.
+* **Windows Sandbox Loopback Port Binding:** Running server HTTP/WebSocket integration tests inside the restricted sandbox triggers `connect EACCES 127.0.0.1:<port>`. Server integration tests binding local TCP ports must run with `BypassSandbox: true`.
+* **RFC 6455 `Sec-WebSocket-Key` Length in Raw Socket Tests:** `ws` strictly validates `Sec-WebSocket-Key` as a base64-encoded 16-byte nonce (`24` chars ending in `==`); non-16-byte keys fail upgrade with HTTP `400`.

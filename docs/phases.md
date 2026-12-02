@@ -144,10 +144,10 @@
 
 ### Phase 3 Ending Conditions (Definition of Done)
 
-* [ ] Playing a mock technical interview video while speaking responses aloud produces real-time, accurately separated `INT` and `YOU` transcript lines in the Electron overlay.
-* [ ] End-to-end transcription latency (speech $\to$ text visible in HUD) averages under $600\text{ ms}$.
-* [ ] Pausing audio for $30\text{ s}$ and resuming continues transcription seamlessly without Deepgram dropping the connection.
-* [ ] Killing and restarting the Node.js server causes the Electron client to automatically reconnect and display updated status without crashing.
+* [ x ] Playing a mock technical interview video while speaking responses aloud produces real-time, accurately separated `INT` and `YOU` transcript lines in the Electron overlay.
+* [ x ] End-to-end transcription latency (speech $\to$ text visible in HUD) averages under $600\text{ ms}$.
+* [ x ] Pausing audio for $30\text{ s}$ and resuming continues transcription seamlessly without Deepgram dropping the connection.
+* [ x ] Killing and restarting the Node.js server causes the Electron client to automatically reconnect and display updated status without crashing.
 
 > **Learning Checkpoint:** How does Deepgram's `interim_results` vs. `is_final` + `endpointing` work, and why is distinguishing them critical before feeding text into an LLM?
 

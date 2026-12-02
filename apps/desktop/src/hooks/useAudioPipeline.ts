@@ -29,6 +29,10 @@ export function rmsToMeterLevel(rms: number): number {
   return Math.max(0, Math.min(1, normalized));
 }
 
+export interface UseAudioPipelineOptions {
+  onPcmFrame?: (frame: WorkletPcmFrameMessage) => void;
+}
+
 export interface AudioPipelineHookResult {
   status: AudioPipelineStatus;
   errorMessage: string | null;
@@ -49,8 +53,12 @@ export interface AudioPipelineHookResult {
   togglePlayWav: () => void;
 }
 
-export function useAudioPipeline(): AudioPipelineHookResult {
+export function useAudioPipeline(options: UseAudioPipelineOptions = {}): AudioPipelineHookResult {
   const isDevMode = import.meta.env.DEV;
+  const onPcmFrameRef = useRef<((frame: WorkletPcmFrameMessage) => void) | undefined>(
+    options.onPcmFrame
+  );
+  onPcmFrameRef.current = options.onPcmFrame;
 
   const [status, setStatus] = useState<AudioPipelineStatus>('idle');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -175,7 +183,7 @@ export function useAudioPipeline(): AudioPipelineHookResult {
       }
 
       if (recordingActiveRef.current) {
-        // Clone buffer slice so future stages can freely transfer/consume frame.buffer
+        // Clone buffer slice so downstream WS streaming can send frame.buffer independently
         const copy = frame.buffer.slice(0);
         recordedChunksRef.current.push(copy);
 
@@ -186,6 +194,8 @@ export function useAudioPipeline(): AudioPipelineHookResult {
           finalizeWavRecording();
         }
       }
+
+      onPcmFrameRef.current?.(frame);
     },
     [finalizeWavRecording, isDevMode]
   );
